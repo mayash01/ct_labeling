@@ -16,13 +16,19 @@ project/
         └── DICOM/ 
     ├── processed/        # Output will be saved here
            └── yolo_annotations 
-    ├── dataset/          # later for the model 
 ├──main.ipynb        # This notebook
 ├── dicom_read.py
 ├── label_segmentation.py
 ├── dataset_preparation.py
 ├── requirements.txt
 ```
+
+**Create data folder**
+1. `data` folder, the main data directory inside `ct_labeling`. 
+
+**Create the following subfolders inside `data`**
+1. raw → DICOM - Contains DICOM files (`ct_labeling/data/raw/DICOM/`)
+2. processed → yolo_annotations - Contains output CSV files (`ct_labeling/data/processed/yolo_annotations/`)
 
 #### 3. Input Data Requirements
 - DICOM files 
@@ -266,7 +272,6 @@ dataset_preparation.write_data_to_csv(excel_file,scan_pixel_df,scan_bbox_df)
 ```
 Successfully saved data to `excel_file` 
 ```
-
 ---
 
 #### STEP 11: Verify Saved Data
@@ -346,3 +351,7 @@ data/processed/
 - Keep track of processed scans in a separate log
 - Review random samples periodically (Step 11)
 
+## Contact
+
+**Author:** Maya Sharon  
+**mail:** Mayasharon@mail.tau.ac.il

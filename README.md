@@ -1,135 +1,54 @@
 # ct_labeling
-Processes cardiac CT scan DICOM files to create a labeled dataset
+Processes cardiac CT scan from DICOM files to create a labeled dataset
 
-# Project Title  
-Processing Cardiac CT DICOM Files for BAV & TAV Patients with CAVD (undergoing TAVI).
+## Overview
+This project processes DICOM files from cardiac CT scans to detect and label valve structures, generating training data for machine learning models. The pipeline extracts image slices, identifies valve regions, and creates YOLO-format annotations suitable for object detection tasks.
 
-## Project Overview
-This project provides a complete pipeline for processing, filtering, and labeling cardiac CT DICOM datasets collected from BAV (Bicuspid Aortic Valve) and TAV (Tricuspid Aortic Valve) patients diagnosed with Calcific Aortic Valve Disease (CAVD) and undergoing Transcatheter Aortic Valve Implantation (TAVI).
+### Setup
+**Install dependencies:**
+pip install -r requirements.txt
 
-The goal is to standardize and automate the following steps:
-	1.	Select the relevant CT series (typically 70–85% of diastolic phase).
-	2.	Preprocess the images (denoising, intensity normalization, smoothing).
-	3.	Produce labeled slices suitable for training machine learning models (CNNs, MobileNetV2, YOLOv11 segmentation).
-
-This repository supports researchers working on valve segmentation, calcium quantification, ROI detection, and patient-specific computational biomechanics.
-
-## Installation & Setup
-Software Requirements: 
-	- Python Version: 3.13.2
-
-Install all required packages via: pip install -r requirements.txt
-
-1. General Purpose: os, pathlib
-2. Data Handling: numpy, pandas, pydicom, scipy
-3. Image Processing: opencv-python, Pillow, scikit-learn, skimage
-3. Data Visualization: matplotlib, seaborn
-
-## Usage
+**Create data directories:**
 ```python
-from dicom_read import readscan, choose_series, read_images
-from segmentation import image_process, convert_to_uint8
+from pathlib import Path
 
-folder = 'data/DICOM/BAV/15_2'
-series_paths = readscan(folder)
-df_series = choose_series(series_paths)
-chosen_series, path = choose_best_series(df_series)
-
-images, dicom = read_images(str(path))
-processed, original = image_process(images, dicom)
-
+Path("data/raw/DICOM").mkdir(parents=True, exist_ok=True)
+Path("data/processed/yolo_annotations").mkdir(parents=True, exist_ok=True)
+Path("data/dataset").mkdir(parents=True, exist_ok=True)
 ```
 
-## Documentation
+## Project Structure
+```
+project/
+├── data/
+    ├── raw/              # Place DICOM files here
+        └── DICOM/ 
+    ├── processed/        # Output will be saved here
+           └── yolo_annotations 
+├──main.ipynb        # This notebook
+├── dicom_read.py
+├── label_segmentation.py
+├── dataset_preparation.py
+├── requirements.txt
+```
 
-[Documentation](https://linktodocumentation)
-
-## Author
-- Maya Sharon
-- M.Sc. Mechanical Engineering, Tel-Aviv University
-- Email: mayasharon@tau.mail.ac.il 
-
-This [DATASETNAME]readme.txt file was generated on YYYY-MM-DD by [RESEARCHER NAME]
-
-GENERAL INFORMATION
-1. Title of Dataset:Cardiac CT DICOM Dataset for BAV & TAV Patients With CAVD (TAVI Cohort)
-2. Geographic location:Beilinson Hospital, Petah Tikva, Israel
-3. Information about funding sources that supported the collection of the data: 
-
-DATA & FILE OVERVIEW
-1. File List: 
-|ct_labeling
-	|── data
-   		|── raw
-			|── DICOM
-				|── BAV
-				|── TAV
-		|── processed
-			|── yolo_annotations.xlsx
-		|── dataset
-			|── images
-			|── labels
-	|── images	
-	|── ct_labeling.ipynb
-	|── dicom_read.py
-	|── label_segmentation.py
-	|── dataset_preparation.py
-	├── LICENSE
-	├── README.md
-	├── requirements.txt
-	└── .gitignore
-
-2. Code Structure: 
-	•	dicom_read.py - Handles DICOM extraction, metadata reading, and series selection.
-	•	segmentation.py - Contains image preprocessing, smoothing, and segmentation utilities, preprocesses slices and prepares them for annotation and ML 
-	training. 
-	•	ct_labeling.ipynb- Notebook for visualizing slices and manually labeling them for ML training.
-
-METHODOLOGICAL INFORMATION
-
-1. Data Collection Method: Cardiac CT scans were acquired using standard clinical protocols for TAVI planning.
-
-2. Data Processing Pipeline: 
-	a.	DICOM import using pydicom.
-	b.	Series selection based on reconstruction time (70–85% diastole).
-	c.	Smoothing and denoising (Gaussian filter, intensity clipping).
-	d.	Slice-level labeling for valve classification and calcium segmentation.
+## Quick Start
+1. **Place DICOM files** in `data/raw/DICOM/` organized by scan (e.g., `DICOM/11/`, `DICOM/12/`)
+2. **Open the notebook:**
+```
+jupyter notebook main.ipynb
+```
+3. **Follow the step-by-step workflow** - see [Work Instructions (WI.md)](WI.md) for detailed guidance
+4. **Process scans** to generate annotated data in `data/processed/yolo_annotations/`
 
 
-3.  Quality Assurance:
-	•	Manual validation of selected series
-	•	Comparison of processed images vs. original DICOM metadata
-	•	Visual quality check for segmentation consistency
 
-Data-Specific Information
-CT scans:
-1. Number of cases
-	• BAV:
-	• TAV: 
+### Documentation
+- **[WI.md](WI.md)** - Comprehensive step-by-step work instructions
+- **[requirements.txt](requirements.txt)** - Python package dependencies
 
-yolo_annotations.xlsx:
-1. Number of cases/rows:
+### Contact
+**Author:** Maya Sharon  
+**mail:** Mayasharon@mail.tau.ac.il
 
-2. Variable List: 
-	• slice_pixels – CT slice image
-	• bounding box coordinates
-	• label – class (valve / calcium / etc.)
-
-##  Results and Evaluation
-This project aims to prepare a clean and standardized dataset for future ML tasks such as:
-- Aortic valve classification
-- Calcium segmentation
-- Flow simulation input preparation
-- CNN feature extraction
-- YOLOv11 valve detection
-
-Evaluation metrics (to add later):
-- Dice coefficient
-- Intersection-over-Union (IoU)
-- Accuracy of series selection
-
-
-## License
-??
-
-
+*Last updated: 14/12/2025*
