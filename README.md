@@ -1,4 +1,4 @@
-# ct_labeling
+# CT_labeling
 Processes cardiac CT scan from DICOM files to create a labeled dataset
 
 ## Overview
