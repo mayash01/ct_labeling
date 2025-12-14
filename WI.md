@@ -1,405 +1,348 @@
-# CT Scan Valve Detection - Data Preparation Pipeline
+# CT Scan Valve Detection - Data Preparation 
 ## Work Instructions
-
 ### Overview
 This notebook processes CT scan DICOM files to create a labeled dataset for valve detection using YOLO format annotations.
 
----
-
-## Prerequisites
-
-### 1. Environment Setup
-**Before running this notebook:**
-
-# Install required packages
+## Requirements
+#### 1. Environment Setup
+**Install required packages**
 pip install -r requirements.txt
 
-
-### 2. Required Directory Structure
+#### 2. Required Directory Structure
 ```
 project/
 ├── data/
-│   ├── raw/              # Place DICOM files here
-│   ├── processed/        # Output will be saved here
-│   └── dataset/          # later for the model 
-├── notebooks/
-│   └── main.ipynb        # This notebook
-└── src/
-    ├── dicom_read.py
-    ├── label_segmentation.py
-    └── dataset_preparation.py
+    ├── raw/              # Place DICOM files here
+        └── DICOM/ 
+    ├── processed/        # Output will be saved here
+           └── yolo_annotations 
+    ├── dataset/          # later for the model 
+├──main.ipynb        # This notebook
+├── dicom_read.py
+├── label_segmentation.py
+├── dataset_preparation.py
+├── requirements.txt
 ```
 
-### 3. Input Data Requirements
-- DICOM files (.dcm format)
-- Files should contain CT scan images with valve structures
-- Minimum image dimensions: 512x512 pixels
+#### 3. Input Data Requirements
+- DICOM files 
+- Files should contain CT scan slices
 
----
+## Instructions
 
-## Step-by-Step Instructions
-
-### STEP 1: Import Libraries and Initialize
+#### STEP 1: Import Libraries and Initialize
 **What it does:** Loads all required modules and sets up the environment
 ```python
-# Cell 1
-import dicom_read
-import label_segmentation as seg
-import dataset_preparation
 from pathlib import Path
 import pandas as pd
-import numpy as np
 import matplotlib.pyplot as plt
 
-# Set display options
-pd.set_option('display.max_columns', None)
-%matplotlib inline
+import dicom_read
+import label_segmentation as seg
+import dataset_preparvation
 ```
-
 **Expected output:** No errors, all imports successful
-
-**Troubleshooting:** If import errors occur, verify all .py files are in the correct location
+**Troubleshooting:**  If import errors occur, verify all `.py` files are in the correct location and check that all packages are installed by running `pip install -r requirements.txt`
 
 ---
 
-### STEP 2: Configure Paths
-**What it does:** Sets up input/output directories
+#### STEP 2: New data frame
+**What it does:** Creates new empty DataFrames for storing pixel and bounding box data
 ```python
-# Cell 2
-# MODIFY THESE PATHS FOR YOUR DATA
-raw_data_dir = Path("data/raw")
-output_dir = Path("data/processed")
-output_file = output_dir / "yolo_annotations"  # .parquet or .csv will be added
-
-# Create output directory if it doesn't exist
-output_dir.mkdir(parents=True, exist_ok=True)
-
-print(f"Reading from: {raw_data_dir}")
-print(f"Saving to: {output_dir}")
+scan_bbox_df,scan_pixel_df = dicom_read.new_df(True)
 ```
+**Parameters:**
+- `True` → Creates empty DataFrames (use for new processing session)
+- `False` → Preserves existing DataFrames (use when continuing work)
 
-**Action required:** Update `raw_data_dir` to point to your DICOM files
+**When to use `True`:**
+- First time running the notebook in a session
+- Starting a brand new scan (depend on you)
+- After saving data (Step 10) and moving to next scan
+
+**When to use `False`:**
+- Adding more slices to the current scan
+- Continuing work on the same scan after running Steps 7-9
+
+**⚠️** If you run `new_df(True)` after processing slices but **before saving** (Step 10), **all your work will be permanently lost!**
+
+**Workflow:**
+1. **Start of new scan:** `new_df(True)` → Creates empty DataFrames
+2. **Process slices:** change `new_df(True)` → `new_df(False)` while annotating multiple slices (Steps 7-9)
+3. **Save data:** Run Step 10 to save to CSV
+4. **Next scan:** Change back to `new_df(True)` → Resets for new scan
 
 **Expected output:** 
 ```
 Reading from: data/raw
 Saving to: data/processed
 ```
-
 ---
-
-### STEP 3: Load DICOM Files
-**What it does:** Reads CT scan DICOM files and extracts metadata
+#### STEP 3: Load yolo_annotations Files
+**What it does:** Loads previously saved annotations if they exist
+**Action required:**  Update the path to your processed data folder `excel_file` 
 ```python
-# Cell 3
-# Load DICOM files
-dicom_files = list(raw_data_dir.glob("*.dcm"))
-print(f"Found {len(dicom_files)} DICOM files")
-
-# Read first file as example
-if dicom_files:
-    sample_dicom = dicom_read.read_dicom(dicom_files[0])
-    print(f"Sample image shape: {sample_dicom.pixel_array.shape}")
-else:
-    print("WARNING: No DICOM files found!")
+    excel_file = '/path to your relevant folder/data/processed/yolo_annotations'
+    df_pixels, pixels_images_lst, df_bbox_data = dataset_preparation.read_csv_to_df(excel_file) 
 ```
-
 **Expected output:**
+If files exist:
 ```
-Found 50 DICOM files
-Sample image shape: (512, 512)
+Reading data from CSV files in: /Users/yourname/ct_labeling/data/processed/yolo_annotations
+Loaded 196 bounding boxes and 196 image slices
 ```
-
+If files don't exist:
+```
+FileNotFoundError: [Errno 2] No such file or directory: '/Users/.../yolo_annotations/pixels.csv'
+```
 **Troubleshooting:** 
-- If no files found, check `raw_data_dir` path
-- If shape error, verify DICOM files are valid CT scans
+-  First run: If no files found, this is normal - files will be created in Step 10
+- Ensure the directory `/data/processed/yolo_annotations/` exists
+---
+
+#### STEP 4: Check if Scan Already Processed
+**What it does:** Verifies whether the current scan has already been labeled to avoid duplicate work
+
+**Action required:** Update `series_path` to the current DICOM scan folder
+```python
+series_path = '/path_to_your_relevant_folder/data/raw/DICOM/11'
+labeled = dicom_read.is_scan_already_labeled(Path(series_path),df_bbox_data['path'])
+```
+**Expected output:**
+If already processed: 
+```
+This scan has already been labeled, move to the next scan
+```
+If not proceesesd:
+```
+Move on and process this scan :)
+```
+
+**Note:** If Step 3 failed (no existing CSV), skip this step and proceed to Step 5
 
 ---
 
-### STEP 4: Process Exposure Images
-**What it does:** Extracts and processes image slices from DICOM series
+#### STEP 5: Process DICOM Files
+**What it does:** Reads DICOM files, selects the best series, and prepares images for annotation
+
 ```python
-# Cell 4
-# Process all DICOM files
-exposure_images = []
-
-for dicom_file in dicom_files:
-    dicom_data = dicom_read.read_dicom(dicom_file)
-    pixel_array = dicom_data.pixel_array
-    
-    # Normalize to 0-255 range
-    normalized_img = seg.normalize_image(pixel_array)
-    exposure_images.append(normalized_img)
-
-print(f"Processed {len(exposure_images)} images")
-print(f"Image shape: {exposure_images[0].shape}")
+series_path = dicom_read.readscan(series_path)
+df_series = dicom_read.select_relevant_series(series_path)
+chosen, chosen_path = dicom_read.choose_best_series(df_series)
+images, dicom = dicom_read.read_images(str(chosen_path)) 
+exposure_images, original_images = seg.prepare_images_to_crop(images,dicom,(150, 255))
 ```
 
 **Expected output:**
 ```
-Processed 50 images
-Image shape: (512, 512)
+✓ Scan reading complete
+Relevant_series: ...
+Best series: ...
+✓ Finished reading images and DICOM files
+✓ Images have been processed
 ```
+**Troubleshooting:** 
+- No relevant series found: this scan doesn't contain suitable data → **skip** to next scan
+- Path error: Verify `series_path` points to correct DICOM folder
 
 ---
 
-### STEP 5: Valve Detection and Segmentation
-**What it does:** Identifies valve regions using segmentation algorithms
+#### STEP 6: Process Non-Valve Slices
+**What it does:** Identifies and saves slices that don't contain the valve
+⚠️ Complete Step 7 first to identify valve location, then return here
+
+**Action required:** 
+After completing Step 7, update these indices:
+- `not_valve_idx_1`: Last slice index **before** valve appears
+- `not_valve_idx_2`: First slice index **after** valve disappears
+
 ```python
-# Cell 5
-# Parameters for valve detection (ADJUST AS NEEDED)
-valve_threshold = 0.5  # Threshold for valve detection
-min_valve_area = 100   # Minimum area in pixels
-
-# Detect valves
-valve_indices = []
-valve_regions = []
-
-for idx, img in enumerate(exposure_images):
-    # Apply segmentation
-    valve_mask = seg.detect_valve(img, threshold=valve_threshold)
-    
-    # Check if valve found
-    if seg.has_valve(valve_mask, min_area=min_valve_area):
-        valve_indices.append(idx)
-        valve_regions.append(valve_mask)
-
-print(f"Found valves in {len(valve_indices)} out of {len(exposure_images)} images")
+not_valve_idx_1 = 85 #the last index before the valve appears
+not_valve_idx_2 = 117 #the first index after the valve disappears
+scan_pixel_not_df, scan_bbox_not_df = dataset_preparation.process_non_valve_slices(not_valve_idx_1,not_valve_idx_2,exposure_images,chosen_path,dicom)
 ```
-
-**Action required:** Adjust `valve_threshold` and `min_valve_area` based on your data
-
 **Expected output:**
 ```
-Found valves in 20 out of 50 images
+scan_pixel_not_df, scan_bbox_not_df dataframe 
+DataFrames created with shape: (262144, X) and (X, 6)
 ```
+
+**How to find indices:**
+1. Run Step 7 to visualize slices
+2. Scroll through images to find where valve starts and ends
+3. Note the slice numbers
+4. Return here and update the indices
+---
+
+#### STEP 7: Detect Valve and Create Bounding Box
+**What it does:** Displays slices and allows you to manually define the bounding box around the valve
+**Action required:** Adjust parameters until the bounding box tightly fits around the valve
+```python
+image_idx = 100
+
+y_top = 260
+y_bottom = 299
+x_left =204
+x_right = 255
+
+ValveRegion = seg.ValveRegion(y_top,y_bottom,x_left,x_right)
+seg.plot_for_crop(exposure_images, image_idx, ValveRegion)
+```
+**Expected output:** 
+```
+Slice: 101 / 228
+Current crop: y[260:299], x[204:255]
+Adjust boundaries until the valve is centered and fills most of the cropped region.
+Start with a wide crop, then gradually tighten until you find the optimal size.
+
+Plot 3 images:
+1. Full slice
+2. Cropped valve region
+3. Full slice with bounding box overlay
+```
+**Instructions:**
+1. **Find valve location:**
+   - Change `image_idx` to scroll through slices (0 to total_slices)
+   - Identify slices where valve is visible
+   
+2. **Adjust bounding box:**
+   - Modify `y_top`, `y_bottom`, `x_left`, `x_right` values
+   - Goal: Box should tightly surround valve with minimal extra space
+   - Re-run cell after each adjustment to see results
+
+3. **Optimize fit:**
+   - Start with a large box, then gradually shrink
+   - Valve should fill 70-90% of cropped region
+   - Keep some margin to account for valve movement between slices
+
+**Troubleshooting:**
+- Poor contrast: Return to Step 5 and adjust the threshold values `(150, 255)` in the last line: 
+    - Lower first value (e.g., `130`) for darker images
+    - Raise second value (e.g., `270`) for brighter images
+- Can't see valve: Try different `image_idx` values
+- Valve too small/large: Adjust box coordinates incrementally (±5-10 pixels)
+---
+
+#### STEP 8: Create DataFrames for Current Slice
+**What it does:** Converts the current slice and its bounding box into DataFrame format
+⚠️ Verify parameters before running
+- `class_id=1` for valve slices
+- `has_valve=True` for valve slices
+- `image_idx` matches the slice you just annotated in Step 7
+
+```python
+bbox_data = dataset_preparation.labeling_to_df(chosen_path, ValveRegion, dicom[image_idx], class_id=1, has_valve=True)
+pixels = dataset_preparation.pixels_to_df(exposure_images[image_idx])
+```
+**Expected output:**
+```
+bbox_data: (1, 6) DataFrame
+pixels: (262144, 1) DataFrame
+```
+---
+
+#### STEP 9: Combine DataFrames
+**What it does:** Appends the current slice data to the DataFrames
+```python
+scan_bbox_df = pd.concat([scan_bbox_df, bbox_data], ignore_index=True)
+scan_pixel_df = pd.concat([scan_pixel_df, pixels], axis=1)
+```
+**Note**: Repeat Steps 7-9 for each valve-containing slice in the scan
 
 ---
 
-### STEP 6: Visualize Results (QA Check)
-**What it does:** Displays sample images with detected valves for quality control
+#### STEP 10: Save Data to CSV
+**What it does:** Saves all processed data to CSV files
+
+**Action required:** Update `excel_file` path (same file as Step 3)
+
 ```python
-# Cell 6
-# Visualize first 5 valve detections
-fig, axes = plt.subplots(2, 5, figsize=(20, 8))
-
-for i in range(min(5, len(valve_indices))):
-    idx = valve_indices[i]
-    
-    # Original image
-    axes[0, i].imshow(exposure_images[idx], cmap='gray')
-    axes[0, i].set_title(f'Image {idx}')
-    axes[0, i].axis('off')
-    
-    # Valve mask
-    axes[1, i].imshow(valve_regions[i], cmap='jet', alpha=0.5)
-    axes[1, i].set_title(f'Valve Mask {idx}')
-    axes[1, i].axis('off')
-
-plt.tight_layout()
-plt.show()
-```
-
-**Action required:** Visually inspect results. If valves are not detected correctly, return to Step 5 and adjust parameters
-
-**Expected output:** 10 images showing original scans and valve masks
-
----
-
-### STEP 7: Separate Valve and Non-Valve Images
-**What it does:** Splits images into two categories for balanced dataset
-```python
-# Cell 7
-# Define indices for images without valves
-# EXAMPLE: Assume valves are in middle section
-not_valve_idx_1 = 10  # Images before this index have no valve
-not_valve_idx_2 = 40  # Images after this index have no valve
-
-# Split images
-not_valve_images = list(chain(
-    exposure_images[0:not_valve_idx_1],
-    exposure_images[not_valve_idx_2:-1]
-))
-
-valve_images = exposure_images[not_valve_idx_1:not_valve_idx_2]
-
-print(f"Valve images: {len(valve_images)}")
-print(f"Non-valve images: {len(not_valve_images)}")
-```
-
-**Action required:** Update `not_valve_idx_1` and `not_valve_idx_2` based on your data
-
----
-
-### STEP 8: Create DataFrame for Pixels and Labels
-**What it does:** Converts images and labels to DataFrame format
-```python
-# Cell 8
-# Initialize DataFrames
-scan_pixel_valve_df = pd.DataFrame()
-scan_bbox_valve_df = pd.DataFrame()
-scan_pixel_not_df = pd.DataFrame()
-scan_bbox_not_df = pd.DataFrame()
-
-# Process valve images
-for im in valve_images:
-    pixels = dataset_preparation.pixels_to_df(im)
-    scan_pixel_valve_df = pd.concat([scan_pixel_valve_df, pixels], axis=1)
-    
-    bbox_data = dataset_preparation.labeling_to_df(
-        image_path=str(raw_data_dir),
-        valve_region=valve_mask,  # From segmentation
-        dicom_metadata=sample_dicom,
-        class_id=1,
-        has_valve=True
-    )
-    scan_bbox_valve_df = pd.concat([scan_bbox_valve_df, bbox_data])
-
-# Process non-valve images
-for im in not_valve_images:
-    pixels = dataset_preparation.pixels_to_df(im)
-    scan_pixel_not_df = pd.concat([scan_pixel_not_df, pixels], axis=1)
-    
-    bbox_data = dataset_preparation.labeling_to_df(
-        image_path=str(raw_data_dir),
-        valve_region=None,
-        dicom_metadata=sample_dicom,
-        class_id=0,
-        has_valve=False
-    )
-    scan_bbox_not_df = pd.concat([scan_bbox_not_df, bbox_data])
-
-print(f"Pixel DataFrame shape: {scan_pixel_valve_df.shape}")
-print(f"BBox DataFrame shape: {scan_bbox_valve_df.shape}")
+excel_file = '/path to your relevant folder/data/processed/yolo_annotations'
+dataset_preparation.write_data_to_csv(excel_file,scan_pixel_not_df,scan_bbox_not_df)
+dataset_preparation.write_data_to_csv(excel_file,scan_pixel_df,scan_bbox_df)
 ```
 
 **Expected output:**
 ```
-Pixel DataFrame shape: (262144, 30)
-BBox DataFrame shape: (30, 6)
+Successfully saved data to `excel_file` 
 ```
 
 ---
 
-### STEP 9: Combine and Save Data
-**What it does:** Merges all data and saves to disk
+#### STEP 11: Verify Saved Data
+**What it does:** Loads saved data and displays a sample slice to confirm integrity
+**Action required:**
+- Update `excel_file` path
+- Change `index` to view different slices 
 ```python
-# Cell 9
-# Combine valve and non-valve data
-combined_pixels = pd.concat([scan_pixel_valve_df, scan_pixel_not_df], axis=1)
-combined_bbox = pd.concat([scan_bbox_valve_df, scan_bbox_not_df], ignore_index=True)
+df_pixels, pixels_images_lst, df_bbox_data = dataset_preparation.read_csv_to_df(excel_file)
 
-# Reset column names for pixels
-combined_pixels.columns = range(len(combined_pixels.columns))
-
-print(f"Final pixel data: {combined_pixels.shape}")
-print(f"Final bbox data: {combined_bbox.shape}")
-
-# Save to Parquet (recommended) or CSV
-dataset_preparation.write_data_to_parquet(
-    data_dir=output_dir,
-    pixels_data=combined_pixels,
-    bbox_data=combined_bbox
-)
-
-print(f"✓ Data saved successfully to {output_dir}")
+plt.imshow(pixels_images_lst[index], cmap='gray') 
 ```
 
 **Expected output:**
 ```
-Final pixel data: (262144, 50)
-Final bbox data: (50, 6)
-Successfully saved data to data/processed
-```
+Reading data from CSV files in:
+Loaded 196 bounding boxes and 196 image slices
 
+Grayscale image of the selected slice
+```
 ---
-
-### STEP 10: Verify Saved Data
-**What it does:** Loads saved data to verify integrity
-```python
-# Cell 10
-# Load and verify
-df_pixels, images_list, df_bbox = dataset_preparation.read_parquet_to_df(output_dir)
-
-print(f"Loaded {len(images_list)} images")
-print(f"Loaded {len(df_bbox)} bounding boxes")
-print(f"Sample bbox data:")
-print(df_bbox.head())
-
-# Visualize one reconstructed image
-plt.figure(figsize=(8, 8))
-plt.imshow(images_list[0], cmap='gray')
-plt.title('Reconstructed Image from Saved Data')
-plt.axis('off')
-plt.show()
-```
-
-**Expected output:**
-```
-Loaded 50 images
-Loaded 50 bounding boxes
-Sample bbox data:
-[DataFrame preview]
-```
-
----
-
 ## Output Files
-
 After successful completion, you should have:
 ```
 data/processed/
-├── pixels.parquet       # Image pixel data (262144 rows × N columns)
-└── bbox_data.parquet    # YOLO format annotations (N rows × 6 columns)
+├── pixels.csv       # Image pixel data (262144 rows × N columns)
+└── bbox_data.csv    # YOLO format annotations (N rows × 6 columns)
 ```
 
-**Column descriptions:**
-- **pixels.parquet**: Each column represents one flattened image (512×512 = 262,144 pixels)
-- **bbox_data.parquet**: 
-  - `image_path`: Path to original DICOM
-  - `class_id`: 0 (no valve) or 1 (valve)
-  - `x_center`, `y_center`: Normalized bounding box center
-  - `width`, `height`: Normalized bounding box dimensions
+### Column descriptions:
+**pixels.csv**: 
+- Each column represents one flattened image (512×512 = 262,144 pixels)
+- Column names are sequential integers (0, 1, 2, ...)
+- Values are normalized pixel intensities
+
+**bbox_data.csv**: 
+- `path`: Path to original DICOM series
+- `created_date`: Date annotation was created
+- `StudyInstanceUID`: Unique study identifier (for tracing scans)
+- `class_id`: 0 (no valve) or 1 (has valve)
+- `ValveRegion`: Bounding box coordinates (y_top, y_bottom, x_left, x_right)
+- `yolo_label`: Normalized YOLO format (x_center, y_center, width, height)
+---
+
+### Troubleshooting
+
+| Issue | Possible Cause | Solution |
+|-------|----------------|----------|
+| No DICOM files found | Incorrect path | Verify `series_path` in Step 4 |
+| Import errors | Missing packages | Run `pip install -r requirements.txt` |
+| No relevant series | Incompatible scan type | Skip to next scan |
+| Poor image contrast | Wrong threshold | Adjust `(150, 255)` in Step 5 |
+| Valve not visible | Wrong slice index | Try different `image_idx` in Step 7 |
+| Bounding box misaligned | Incorrect coordinates | Adjust y_top, y_bottom, x_left, x_right in Step 7 |
+| Data lost after rerun | Used `new_df(True)` | Always save (Step 10) before setting to True |
+| FileNotFoundError in Step 3 | First run | Normal - files created in Step 10 |
 
 ---
 
-## Quality Checks
+### Tips
+#### For Each New Scan:
+1. Run Step 2 with `new_df(True)` to reset
+2. Run Step 4 to check if already processed
+3. Process all valve slices (Steps 7-9)
+4. Process non-valve slices (Step 6)
+5. Save data (Step 10)
+6. Verify (Step 11)
 
-Before proceeding to model training:
+#### For Multiple Slices in Same Scan:
+1. Keep `new_df(False)` after first slice
+2. Repeat Steps 7-9 for each valve slice
+3. Save once at the end (Step 10)
 
-- [ ] All images loaded successfully (no errors in Step 3)
-- [ ] Valve detection looks correct (Step 6 visualization)
-- [ ] Balanced dataset (similar number of valve/non-valve images)
-- [ ] Bounding boxes are reasonable (0 < values < 1)
-- [ ] Data can be reloaded successfully (Step 10)
+#### Recommended:
+- Save frequently (after every 10-15 slices) as you wish and remember to change to `True`
+- Document valve index ranges for each scan
+- Keep track of processed scans in a separate log
+- Review random samples periodically (Step 11)
 
----
-
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| No DICOM files found | Check `raw_data_dir` path |
-| Import errors | Run `pip install -r requirements.txt` |
-| Memory error | Process images in batches |
-| Valve not detected | Adjust `valve_threshold` in Step 5 |
-| Wrong bounding boxes | Check segmentation masks in Step 6 |
-
----
-
-## Next Steps
-
-After successful data preparation:
-
-1. Split data into train/validation/test sets
-2. Train YOLO model using prepared annotations
-3. Evaluate model performance
-4. Deploy for inference
-
----
-
-## Notes
-
-- **Processing time:** ~5-10 minutes for 50 images
-- **Memory requirement:** ~2GB RAM minimum
-- **Recommended:** Run cells sequentially, don't skip steps
